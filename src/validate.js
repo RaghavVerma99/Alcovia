@@ -60,6 +60,26 @@ export function assertNoExtraArgs(args, allowedKeys) {
   }
 }
 
+const MAX_LENGTHS = {
+  name: 120,
+  student_id: 32,
+  session_id: 32,
+  status: 32,
+  query: 500,
+  new_datetime: 64,
+  reason: 120,
+  summary: 2000,
+  text: 2000,
+};
+
+function enforceMaxLength(name, value) {
+  const max = MAX_LENGTHS[name];
+  if (max && value.length > max) {
+    throw invalidRequest(`${name} is too long.`);
+  }
+  return value;
+}
+
 export function requireStringArg(args, name, { allowEmpty = false, trim = true } = {}) {
   const value = args[name];
   if (typeof value !== 'string') {
@@ -69,7 +89,7 @@ export function requireStringArg(args, name, { allowEmpty = false, trim = true }
   if (!allowEmpty && out === '') {
     throw invalidRequest(`${name} must not be empty.`);
   }
-  return out;
+  return enforceMaxLength(name, out);
 }
 
 export function optionalStringArg(args, name, { trim = true } = {}) {
@@ -78,7 +98,8 @@ export function optionalStringArg(args, name, { trim = true } = {}) {
   if (typeof value !== 'string') {
     throw invalidRequest(`${name} must be a string.`);
   }
-  return trim ? value.trim() : value;
+  const out = trim ? value.trim() : value;
+  return enforceMaxLength(name, out);
 }
 
 export function validateListStudentsArgs(args) {
@@ -150,6 +171,9 @@ export function validateSearchFaqsArgs(args) {
   if (query === '') {
     throw invalidRequest('query must not be empty.');
   }
+  if (query.length > 500) {
+    throw invalidRequest('query is too long.');
+  }
   if (!hasMeaningfulQuery(query)) {
     throw needsClarification('What topic would you like help with? Please include a specific keyword or question.');
   }
@@ -165,6 +189,9 @@ export function validateRescheduleArgs(args) {
   const raw = args.new_datetime.trim();
   if (!raw) {
     throw invalidRequest('new_datetime must not be empty.');
+  }
+  if (raw.length > 64) {
+    throw invalidRequest('new_datetime is too long.');
   }
   const newDatetime = parseNewDatetimeArg(raw);
   return { session_id, newDatetime, newDatetimeRaw: raw };

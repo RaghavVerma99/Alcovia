@@ -15,6 +15,7 @@ npm start
 - `POST /reset` — reloads `data/`, clears in-memory mutations/counters, truncates `actions_log.jsonl`
 - Action log: `actions_log.jsonl` (repo root), appended only on successful action tools
 - Quick demo: `./scripts/demo.sh` (with server running)
+- Docker: `docker build -t alcovia-tool-layer . && docker run --rm -p 8000:8000 alcovia-tool-layer`
 
 ## Tests
 
@@ -22,7 +23,7 @@ npm start
 npm test
 ```
 
-Covers: sample calls, cross-family authz/privacy, no-leak checks (`internal_note`/contacts/mentor/logged_by/parent_ids), internal-FAQ hiding, ST011 name normalization, `st003`/DD-MM date normalization, S057 dedupe, UTC→IST timestamps, S006/S009/S010/S012 edge cases, ST015 missing roadmap, reschedule validation/policy (timezone/offset-less clarification, no-op same-instant, winter break boundary, <12h notice, 3/month cap), failed-action no-state/no-log, reset idempotence, and malformed/unknown-tool envelope handling.
+Covers: sample calls, cross-family authz/privacy, no-leak checks (`internal_note`/contacts/mentor/logged_by/parent_ids), internal-FAQ hiding, normalization (ST011/`st003`/DD-MM/S057/UTC), S006/S009/S010/S012 edge cases, ST015 missing roadmap, reschedule policy (timezone/offset-less clarification, no-op same-instant, winter break boundary, <12h notice, 3/month cap), failed-action no-state/no-log, reset idempotence, malformed/unknown-tool envelopes, type/shape/length guards, and unknown-student default (`forbidden`).
 
 ## Data findings (handled)
 

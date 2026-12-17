@@ -415,3 +415,30 @@ test('hidden: health endpoint and reset idempotence', async () => {
   const log = fs.readFileSync(ACTION_LOG_PATH, 'utf8');
   assert.equal(log, '');
 });
+
+test('hardening: unknown student ID remains forbidden by default (no enumeration)', async () => {
+  for (const tool of ['get_roadmap', 'list_sessions', 'get_progress']) {
+    const r = await post(`/tools/${tool}`, { caller_id:'P001', role:'parent', args:{ student_id:'ST999' } });
+    assert.equal(r.body.ok, false);
+    assert.equal(r.body.error.code, 'forbidden', tool);
+  }
+});
+
+test('hardening: malformed arg shapes/types are rejected', async () => {
+  const nullArgs = await post('/tools/list_students', { caller_id:'P001', role:'parent', args:null });
+  assert.equal(nullArgs.body.error.code, 'invalid_request');
+  const arrArgs = await post('/tools/list_students', { caller_id:'P001', role:'parent', args:[] });
+  assert.equal(arrArgs.body.error.code, 'invalid_request');
+  const badType = await post('/tools/get_roadmap', { caller_id:'P001', role:'parent', args:{ student_id: 1 } });
+  assert.equal(badType.body.error.code, 'invalid_request');
+  const unknownTopLevel = await post('/tools/list_students', { caller_id:'P001', role:'parent', args:{}, extra:'ignored' });
+  assert.equal(unknownTopLevel.body.ok, true);
+});
+
+test('hardening: oversized string fields are rejected safely', async () => {
+  const long = 'x'.repeat(600);
+  const q = await post('/tools/search_faqs', { caller_id:'P001', role:'parent', args:{ query: long } });
+  assert.equal(q.body.error.code, 'invalid_request');
+  const text = await post('/tools/log_feedback', { caller_id:'ST010', role:'teen', args:{ student_id:'ST010', text: 'y'.repeat(3000) } });
+  assert.equal(text.body.error.code, 'invalid_request');
+});
