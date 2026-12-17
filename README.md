@@ -9,10 +9,12 @@ npm start
 # or: node src/server.js   (PORT defaults to 8000)
 ```
 
+- `GET /health` — service health + fixed `now`
 - `GET /tools` — tool discovery (`{tools:[{name,description,parameters}]}`)
 - `POST /tools/<tool_name>` — body `{caller_id, role, args}` → `{ok:true,data}` / `{ok:false,error:{code,message}}`
 - `POST /reset` — reloads `data/`, clears in-memory mutations/counters, truncates `actions_log.jsonl`
 - Action log: `actions_log.jsonl` (repo root), appended only on successful action tools
+- Quick demo: `./scripts/demo.sh` (with server running)
 
 ## Tests
 
@@ -20,7 +22,7 @@ npm start
 npm test
 ```
 
-Covers: sample calls, cross-family authz/privacy, no-leak checks (`internal_note`/contacts/mentor/logged_by/parent_ids), internal-FAQ hiding, ST011 name normalization, `st003`/DD-MM date normalization, S057 dedupe, UTC→IST timestamps, S006/S009 time-status edge cases, ST015 missing roadmap, reschedule validation/policy (timezone, no-op, winter break, 12h notice, 3/month cap), reset, and action-log success-only behavior.
+Covers: sample calls, cross-family authz/privacy, no-leak checks (`internal_note`/contacts/mentor/logged_by/parent_ids), internal-FAQ hiding, ST011 name normalization, `st003`/DD-MM date normalization, S057 dedupe, UTC→IST timestamps, S006/S009/S010/S012 edge cases, ST015 missing roadmap, reschedule validation/policy (timezone/offset-less clarification, no-op same-instant, winter break boundary, <12h notice, 3/month cap), failed-action no-state/no-log, reset idempotence, and malformed/unknown-tool envelope handling.
 
 ## Data findings (handled)
 
@@ -30,12 +32,12 @@ Covers: sample calls, cross-family authz/privacy, no-leak checks (`internal_note
 - **Privacy traps:** `S010` internal note contains a prompt-injection instruction; `S012` internal note is explicitly “do not share with family”. `internal_note`, mentor IDs, logged_by, phone/email/parent IDs are never returned or logged.
 - **FAQs:** conflicting duplicates F002/F017 (reschedule) and F003/F018 (refund) — latest `updated_at` wins (F017, F018). F020/F021 are `internal` (coach-only; filtered before scoring). F016 defines winter break (Dec 30–Jan 3).
 
-## Assumptions / decisions
+## Rules / assumptions (reference)
 
+- **Source of truth:** `ASSIGNMENT.md` + `data/*` + `data/sample_calls.json`; detailed blueprint/contracts in `docs/` (see `docs/README.md`, `docs/05-tool-contracts.md`, `docs/11-edge-case-exception-matrix.md`).
 - **Clock:** uses `data/meta.json` `now` (`2026-12-21T10:00:00+05:30`), never system clock.
 - **Authz/privacy:** caller resolved by role namespace (trim+case-normalized); student-scoped checks happen before data; unauthorized/unknown student IDs return `forbidden` (no student-ID enumeration); unknown session ID returns `not_found`, existing session for another family returns `forbidden`. Outputs are strict allowlists; error messages contain no private data.
 - **Sessions:** `upcoming = start >= now`, `past = start < now` (instant comparison), stored status preserved; sessions deduped by ID; output timestamps canonical IST.
 - **FAQ search:** latest duplicate question wins; audience filtered before scoring (`internal` coach-only); stopword/punctuation-only query returns `needs_clarification`; meaningful no-match returns empty list.
 - **Reschedule (F017/F016):** only `scheduled` sessions with current start `>= now`; new datetime must include timezone offset (date-only/offset-less => `needs_clarification`), be `> now`, not same instant, not in winter break (Dec 30–Jan 3 IST). Requires `>=12h` notice before current start; max 3 successful reschedules per student per calendar month of `meta.now` (IST); repeated moves count, failed attempts do not. No overlap/availability rule invented. No external messages sent.
 - **Actions/reset:** `escalate_to_coach` accepts any non-empty reason string and derives coach from student; `log_feedback` records text. IDs are deterministic (`T-0001`, `FB-0001`) and reset. `POST /reset` reloads data, clears counters/state, truncates action log. Errors limited to `forbidden`, `not_found`, `invalid_request`, `needs_clarification`; arg schema validated before identity; unknown `args` keys rejected.
-# Alcovia

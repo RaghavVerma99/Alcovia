@@ -27,6 +27,7 @@ function makeServer(store) {
       const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
       const method = (req.method || 'GET').toUpperCase();
       const pathname = url.pathname;
+      if (method === 'GET' && pathname === '/health') return sendJson(200, { ok: true, service: 'alcovia-tool-layer', now: store.nowIso });
       if (method === 'GET' && pathname === '/tools') return sendJson(200, getToolsCatalog());
       if (method === 'POST' && pathname === '/reset') {
         const data = await store.resetAll();
@@ -355,4 +356,62 @@ test('reset restores data and clears action log after actions', async () => {
   assert.equal(s005After, s005Before);
   const logAfter = fs.readFileSync(ACTION_LOG_PATH, 'utf8');
   assert.equal(logAfter, '');
+});
+
+test('hidden: list_students blank name and unknown tool/error envelope', async () => {
+  const blank = await post('/tools/list_students', { caller_id:'P001', role:'parent', args:{ name:'   ' } });
+  assert.equal(blank.body.ok, false);
+  assert.equal(blank.body.error.code, 'invalid_request');
+
+  const unknown = await post('/tools/does_not_exist', { caller_id:'P001', role:'parent', args:{} });
+  assert.equal(unknown.status, 404);
+  assert.equal(unknown.body.error.code, 'invalid_request');
+});
+
+test('hidden: reschedule offset-less datetime needs clarification; bad datetime invalid', async () => {
+  const offsetLess = await post('/tools/reschedule_session', { caller_id:'P014', role:'parent', args:{ session_id:'S005', new_datetime:'2026-12-28T17:30:00' } });
+  assert.equal(offsetLess.body.error.code, 'needs_clarification');
+
+  const bad = await post('/tools/reschedule_session', { caller_id:'P014', role:'parent', args:{ session_id:'S005', new_datetime:'tomorrow' } });
+  assert.equal(bad.body.error.code, 'invalid_request');
+});
+
+test('hidden: search_faqs stopword-only query needs clarification', async () => {
+  const r = await post('/tools/search_faqs', { caller_id:'P001', role:'parent', args:{ query:'how do I?' } });
+  assert.equal(r.body.ok, false);
+  assert.equal(r.body.error.code, 'needs_clarification');
+});
+
+test('hidden: reschedule insufficient notice is rejected (S007 is <12h from now)', async () => {
+  const r = await post('/tools/reschedule_session', { caller_id:'P008', role:'parent', args:{ session_id:'S007', new_datetime:'2027-01-05T10:00:00+05:30' } });
+  assert.equal(r.body.ok, false);
+  assert.equal(r.body.error.code, 'invalid_request');
+});
+
+test('hidden: failed action leaves no state change and no log entry', async () => {
+  await post('/reset', {});
+  const before = await post('/tools/list_sessions', { caller_id:'P014', role:'parent', args:{ student_id:'ST014', status:'upcoming' } });
+  const s005Before = before.body.data.sessions.find((s)=>s.session_id==='S005').start;
+
+  const fail = await post('/tools/reschedule_session', { caller_id:'P001', role:'parent', args:{ session_id:'S005', new_datetime:'2027-01-05T10:00:00+05:30' } }); // forbidden
+  assert.equal(fail.body.error.code, 'forbidden');
+
+  const after = await post('/tools/list_sessions', { caller_id:'P014', role:'parent', args:{ student_id:'ST014', status:'upcoming' } });
+  const s005After = after.body.data.sessions.find((s)=>s.session_id==='S005').start;
+  assert.equal(s005After, s005Before);
+
+  const log = fs.readFileSync(ACTION_LOG_PATH, 'utf8').trim();
+  assert.equal(log, '');
+});
+
+test('hidden: health endpoint and reset idempotence', async () => {
+  const health = await get('/health');
+  assert.equal(health.body.ok, true);
+  assert.equal(health.body.now, '2026-12-21T10:00:00+05:30');
+
+  await post('/tools/log_feedback', { caller_id:'ST010', role:'teen', args:{ student_id:'ST010', text:'hello' } });
+  await post('/reset', {});
+  await post('/reset', {});
+  const log = fs.readFileSync(ACTION_LOG_PATH, 'utf8');
+  assert.equal(log, '');
 });

@@ -62,6 +62,10 @@ async function main() {
       const method = (req.method || 'GET').toUpperCase();
       const pathname = url.pathname;
 
+      if (method === 'GET' && pathname === '/health') {
+        return sendJson(res, 200, { ok: true, service: 'alcovia-tool-layer', now: store.nowIso });
+      }
+
       if (method === 'GET' && pathname === '/tools') {
         return sendJson(res, 200, getToolsCatalog());
       }
