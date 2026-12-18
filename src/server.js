@@ -28,23 +28,25 @@ function readBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let total = 0;
+    let tooLarge = false;
     req.on('data', (chunk) => {
+      if (tooLarge) return;
       total += chunk.length;
       if (total > MAX_BODY_BYTES) {
+        tooLarge = true;
+        req.resume(); // drain so we can still send a JSON error response
         reject(invalidRequest('Request body is too large.'));
-        req.destroy();
         return;
       }
       chunks.push(chunk);
     });
     req.on('end', () => {
-      if (chunks.length === 0) {
-        resolve('');
-        return;
-      }
-      resolve(Buffer.concat(chunks).toString('utf8'));
+      if (tooLarge) return;
+      resolve(chunks.length === 0 ? '' : Buffer.concat(chunks).toString('utf8'));
     });
-    req.on('error', reject);
+    req.on('error', (e) => {
+      if (!tooLarge) reject(e);
+    });
   });
 }
 
@@ -52,11 +54,8 @@ function notFoundRoute() {
   return err('invalid_request', 'Route not found.');
 }
 
-async function main() {
-  const store = new Store({ dataDir: DATA_DIR, actionLogPath: ACTION_LOG_PATH });
-  await store.init();
-
-  const server = http.createServer(async (req, res) => {
+export function createAppServer(store) {
+  return http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
       const method = (req.method || 'GET').toUpperCase();
@@ -78,7 +77,12 @@ async function main() {
       }
 
       if (method === 'POST' && pathname.startsWith('/tools/')) {
-        const toolName = decodeURIComponent(pathname.slice('/tools/'.length)).trim();
+        let toolName;
+        try {
+          toolName = decodeURIComponent(pathname.slice('/tools/'.length)).trim();
+        } catch {
+          return sendJson(res, 400, err('invalid_request', 'Tool name is not valid.'));
+        }
         let raw;
         try {
           raw = await readBody(req);
@@ -129,7 +133,12 @@ async function main() {
       return sendJson(res, 500, err('invalid_request', 'Could not process the request.'));
     }
   });
+}
 
+async function main() {
+  const store = new Store({ dataDir: DATA_DIR, actionLogPath: ACTION_LOG_PATH });
+  await store.init();
+  const server = createAppServer(store);
   server.listen(PORT, () => {
     console.log(`Alcovia tool layer listening on http://localhost:${PORT}`);
     console.log(`Data dir: ${DATA_DIR}`);
@@ -137,7 +146,10 @@ async function main() {
   });
 }
 
-main().catch((e) => {
-  console.error('Failed to start server:', e.message);
-  process.exit(1);
-});
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === __filename;
+if (isMain) {
+  main().catch((e) => {
+    console.error('Failed to start server:', e.message);
+    process.exit(1);
+  });
+}

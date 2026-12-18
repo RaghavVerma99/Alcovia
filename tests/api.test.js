@@ -442,3 +442,45 @@ test('hardening: oversized string fields are rejected safely', async () => {
   const text = await post('/tools/log_feedback', { caller_id:'ST010', role:'teen', args:{ student_id:'ST010', text: 'y'.repeat(3000) } });
   assert.equal(text.body.error.code, 'invalid_request');
 });
+
+test('regression: malformed date-only/offset-less reschedule datetime is invalid_request (not clarification)', async () => {
+  for (const dt of ['2026-02-30', '2026-13-01', '2026-02-30T17:30', '2026-13-40T99:99', '2026-02-30T17:30:00+05:30']) {
+    const r = await post('/tools/reschedule_session', { caller_id:'P014', role:'parent', args:{ session_id:'S005', new_datetime: dt } });
+    assert.equal(r.body.error.code, 'invalid_request', dt);
+  }
+  // parseable offset-less still clarifies
+  const clarify = await post('/tools/reschedule_session', { caller_id:'P014', role:'parent', args:{ session_id:'S005', new_datetime:'2026-12-28T17:30:00' } });
+  assert.equal(clarify.body.error.code, 'needs_clarification');
+});
+
+test('regression: fractional-second reschedule datetime is rejected (second precision)', async () => {
+  for (const dt of ['2026-12-28T17:30:00.500+05:30', '2026-12-28T17:30:00.5']) {
+    const r = await post('/tools/reschedule_session', { caller_id:'P014', role:'parent', args:{ session_id:'S005', new_datetime: dt } });
+    assert.equal(r.body.ok, false);
+    assert.equal(r.body.error.code, 'invalid_request', dt);
+  }
+  // no state/log side effect
+  const sessions = await post('/tools/list_sessions', { caller_id:'P014', role:'parent', args:{ student_id:'ST014', status:'upcoming' } });
+  const s005 = sessions.body.data.sessions.find((s) => s.session_id === 'S005');
+  assert.equal(s005.start, '2026-12-29T16:30:00+05:30');
+});
+
+test('regression: FAQ search matches category/answer terms and keeps internal filtered', async () => {
+  const privacy = await post('/tools/search_faqs', { caller_id:'P001', role:'parent', args:{ query:'privacy' } });
+  assert.deepEqual(privacy.body.data.results.map((r) => r.faq_id), ['F019']);
+
+  const upi = await post('/tools/search_faqs', { caller_id:'P001', role:'parent', args:{ query:'UPI' } });
+  assert.deepEqual(upi.body.data.results.map((r) => r.faq_id), ['F014']);
+
+  const instal = await post('/tools/search_faqs', { caller_id:'P001', role:'parent', args:{ query:'installments' } });
+  assert.deepEqual(instal.body.data.results.map((r) => r.faq_id), ['F014']);
+
+  const studentData = await post('/tools/search_faqs', { caller_id:'P001', role:'parent', args:{ query:'student data' } });
+  assert.deepEqual(studentData.body.data.results.map((r) => r.faq_id), ['F019']);
+
+  // no internal leak on internal-only term
+  const coachInternal = await post('/tools/search_faqs', { caller_id:'C01', role:'coach', args:{ query:'retention discount' } });
+  assert.equal(coachInternal.body.data.results[0].faq_id, 'F020');
+  const parentInternal = await post('/tools/search_faqs', { caller_id:'P001', role:'parent', args:{ query:'retention discount' } });
+  assert(parentInternal.body.data.results.every((r) => r.faq_id !== 'F020'));
+});

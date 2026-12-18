@@ -25,12 +25,15 @@ function tokenize(text) {
 function stemToken(token) {
   // Very light stemming for common FAQ forms.
   if (token.length <= 3) return token;
-  if (token.endsWith('ies') && token.length > 4) return token.slice(0, -3) + 'y';
-  if (token.endsWith('ing') && token.length > 5) return token.slice(0, -3);
-  if (token.endsWith('ed') && token.length > 4) return token.slice(0, -2);
-  if (token.endsWith('es') && token.length > 4) return token.slice(0, -2);
-  if (token.endsWith('s') && token.length > 4) return token.slice(0, -1);
-  return token;
+  let t = token;
+  if (t === 'instalment' || t === 'instalments') t = 'installment';
+  if (t.length <= 3) return t;
+  if (t.endsWith('ies') && t.length > 4) return t.slice(0, -3) + 'y';
+  if (t.endsWith('ing') && t.length > 5) return t.slice(0, -3);
+  if (t.endsWith('ed') && t.length > 4) return t.slice(0, -2);
+  if (t.endsWith('es') && t.length > 4) return t.slice(0, -2);
+  if (t.endsWith('s') && t.length > 4) return t.slice(0, -1);
+  return t;
 }
 
 export function contentTokens(query) {
@@ -121,7 +124,7 @@ export function searchFaqs({ query, role, faqs }) {
 
   if (scored.length === 0) return [];
   const top = scored[0].score;
-  const minScore = Math.max(3, top * 0.55);
+  const minScore = qTokens.length <= 1 ? 1 : Math.max(3, top * 0.55);
   const minMatched = Math.max(1, Math.ceil(qTokens.length * 0.5));
   return scored
     .filter((s) => s.score >= minScore && s.matched >= minMatched)

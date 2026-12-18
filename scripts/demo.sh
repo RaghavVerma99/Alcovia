@@ -6,7 +6,7 @@ echo "== health =="
 curl -s "$BASE/health"; echo
 
 echo "== tools =="
-curl -s "$BASE/tools" | python3 -c "import sys,json; d=json.load(sys.stdin); print(len(d['tools']), 'tools')"
+curl -s "$BASE/tools" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{console.log(JSON.parse(d).tools.length,'tools')}catch(e){console.log('tools parse error')}})"
 
 echo "== list students (P004 siblings) =="
 curl -s "$BASE/tools/list_students" -H 'content-type: application/json' \

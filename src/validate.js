@@ -198,11 +198,21 @@ export function validateRescheduleArgs(args) {
 }
 
 function parseNewDatetimeArg(raw) {
-  // Date-only or offset-less local datetime => needs_clarification
+  // Fractional seconds are not accepted (canonical format is second precision).
+  if (/\.\d+/.test(raw)) {
+    throw invalidRequest('new_datetime must be a valid ISO 8601 datetime with timezone offset (second precision).');
+  }
+  // Date-only or offset-less local datetime => needs_clarification (only when parseable)
   if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    try { parseIsoDate(raw, 'new_datetime'); } catch {
+      throw invalidRequest('new_datetime must be a valid ISO 8601 datetime with timezone offset.');
+    }
     throw needsClarification('Please provide the new date, time, and timezone for the session.');
   }
-  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?$/.test(raw)) {
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(raw)) {
+    try { parseIsoDateTime(raw + '+00:00', 'new_datetime'); } catch {
+      throw invalidRequest('new_datetime must be a valid ISO 8601 datetime with timezone offset.');
+    }
     throw needsClarification('Please provide the timezone for the new session time (for example +05:30 or Z).');
   }
   // Must be ISO datetime with explicit offset/Z
