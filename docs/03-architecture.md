@@ -9,7 +9,7 @@
 | Actions must be real but safe | Policy engine + transactional state mutation + append-only log |
 | Hidden tests use sequences and reset | Single process, in-memory mutable state, deterministic `meta.now`, `POST /reset` |
 | Rules enforced in one place (15% quality) | Small modules with single responsibilities; tools are thin orchestration |
-| Any language accepted | Reference architecture is Python 3.11+ with standard library or FastAPI/Flask; nothing in the design requires a database |
+| Any language accepted | Implemented in Node.js 20+ (stdlib only, no external deps). The architecture below is the normative design; module names map to `src/*.js`. |
 
 ## 2. Context diagram
 
@@ -88,53 +88,46 @@ Action lifecycle adds: policy validation → store mutation under lock → actio
 
 ## 5. Reference code layout
 
-Language-agnostic design; recommended Python layout:
+Implemented Node.js layout (maps 1:1 to the architecture components):
 
 ```text
-app/
-  main.py              # HTTP server + routes
-  envelope.py          # ok()/err() helpers, error code constants
-  clock.py             # meta.json now loader
-  loader.py            # read + normalize data files
-  authz.py             # caller resolution + access matrix
-  store.py             # pristine snapshot, mutable state, lock, reset, action log
-  policies.py          # reschedule policy (notice, cap, break, session state)
-  projections.py       # per-tool output allowlists
-  search.py            # FAQ search/ranking + supersede/internal filters
-  registry.py          # tool schemas + descriptions + handler map
+src/
+  server.js            # HTTP server + routes (/health, /tools, /tools/<name>, /reset)
+  errors.js            # ok()/err() helpers, error code constants
+  clock.js             # meta.json now loader + IST/time helpers
+  loader.js            # read + normalize data files
+  authz.js             # caller resolution + access matrix
+  store.js             # pristine snapshot, mutable state, lock, reset, action log
+  policy.js            # reschedule policy (notice, cap, break, session state)
+  projections.js       # per-tool output allowlists
+  search.js            # FAQ search/ranking + supersede/internal filters
+  registry.js          # tool schemas + descriptions + handler map
+  validate.js          # envelope/arg validation (JSON Schema-equivalent checks)
   tools/
-    list_students.py
-    get_roadmap.py
-    list_sessions.py
-    get_progress.py
-    search_faqs.py
-    reschedule_session.py
-    escalate_to_coach.py
-    log_feedback.py
-  validation.py        # JSON Schema validation / arg checks (or library)
+    index.js
+    list_students.js
+    get_roadmap.js
+    list_sessions.js
+    get_progress.js
+    search_faqs.js
+    reschedule_session.js
+    escalate_to_coach.js
+    log_feedback.js
 tests/
-  conftest.py          # start app, reset fixture, client
-  test_sample_calls.py
-  test_privacy.py
-  test_data_normalization.py
-  test_tools_read.py
-  test_actions.py
-  test_reset.py
-  test_api_contract.py
-  test_get_tools.py
-tools/
-  audit_data.py        # optional reproducible audit script
+  api.test.js          # node:test integration suite (sample/privacy/normalization/actions/reset/hardening)
+scripts/
+  demo.sh              # quick live demo script
 docs/                  # this documentation set
 data/                  # unchanged input data
-actions_log.jsonl      # runtime artifact (gitignored; recreated by server)
+actions_log.jsonl      # runtime artifact (gitignored; recreated by server/reset)
 ```
 
 Rules:
 
 - `data/` is read-only input. Never write there.
 - `actions_log.jsonl` lives at repo/service root (working directory) and is gitignored.
-- All tools receive an injected `Store`, `Clock`, `Caller`; no globals except app wiring.
-- Dependency choice: standard library `http.server`/`ThreadingHTTPServer` is enough, or FastAPI/Flask + Pydantic/jsonschema. Avoid over-engineering.
+- Tools receive store + resolved caller + validated args; no hidden globals.
+- No external dependencies; Node stdlib only (`node:http`, `node:fs`, `node:test`, etc.).
 
 ## 6. State model
 
@@ -148,11 +141,11 @@ Rules:
 
 ### 6.2 Concurrency and atomicity
 
-- Single process; guard mutable state and log appends with a `threading.Lock` (or asyncio lock).
+- Single process; guard mutable state and log appends with an in-process async lock/queue (`Store.withLock()`).
 - For an action: acquire lock → re-check conditions against current state → mutate → append+flush log line → release.
 - Reset takes the same lock to avoid interleaving with actions.
 - If log append fails: restore previous session start/counter/task state, release lock, return `{ok:false,error:{code:"invalid_request",message:"Could not record the action."}}` (generic, no internals). No partial mutation or log line may remain.
-- Action log serialization uses `json.dumps(..., ensure_ascii=False)` per line plus `\n`, preventing newline injection from user-provided text; flush before responding.
+- Action log serialization uses `JSON.stringify(record) + '\n'` per line, preventing newline injection from user-provided text; write + fsync before responding.
 
 ### 6.3 Reset semantics
 
@@ -222,9 +215,9 @@ Requirements:
 - Filter internal for non-coach.
 - Suppress superseded duplicates: for duplicate normalized questions, keep only latest `updated_at` entry (F017 not F002; F018 not F003). This prevents conflicting old policy appearing.
 - Ranking:
-  1. Validate query: trim; empty → `invalid_request`; only stopwords/punctuation → `needs_clarification`. Casefold, strip punctuation, tokenize, drop stopwords (`how`, `is`, `a`, `the`, `do`, `i`, `my`, `can`, `what`, `of`, `to`, `in`, `on`, `for`, `and`, etc.), simple stemming (cautious suffix stripping/prefix matching).
+  1. Validate query: trim; empty → `invalid_request`; only stopwords/punctuation → `needs_clarification`. Casefold, strip punctuation, tokenize, drop stopwords (`how`, `is`, `a`, `the`, `do`, `i`, `my`, `can`, `what`, `of`, `to`, `in`, `on`, `for`, `and`, etc.), light stemming (including common British/US variant normalization such as `instalment`/`installment`).
   2. Filter candidates by role audience first (teen/parent: `all`; coach: `all` + `internal`), then suppress superseded duplicate questions (keep max `updated_at`; tie higher `faq_id`) — internal-only queries by parent/teen naturally produce empty results without revealing internal existence.
-  3. Score entries: question token overlap weighted high (e.g., +3 per matched token), answer overlap (+1), exact phrase in question bonus (+5), category match bonus (+1).
+  3. Score entries: question token overlap weighted highest, exact/phrase question bonus, answer/category token matches contribute (so single-token category/answer queries like `privacy`/`UPI` can match). Prefix matching is limited to longer tokens to avoid false positives.
   4. Sort by `(score desc, updated_at desc, faq_id asc)`; return entries with score > 0, capped at top 5 (fixed documented cap). Empty list is success.
 - Sample check: query tokens `how long mentor session` → F004 question matches long/mentor/session; F009/F013 do not outrank; F004 first. F017 replaces F002; F018 replaces F003.
 - Never echo internal FAQ text in errors or when empty public result returned.
@@ -241,7 +234,7 @@ Requirements:
 
 ## 12. Deployment / runtime
 
-- One command, e.g. `uvicorn app.main:app --port 8000` or `python -m app.server --port 8000`. Port override via `PORT` env; default documented.
+- One command: `npm start` (or `node src/server.js`). Port override via `PORT` env; default 8000.
 - Reads data from repository `data/` relative to project root; action log at root.
 - Startup validates files present; fails fast with clear message if missing/invalid JSON.
 - No external services or database.

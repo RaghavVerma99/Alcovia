@@ -6,7 +6,7 @@ This file is the repeatable operating manual: how to build, run, verify, change,
 
 ### 1.1 Prerequisites
 
-- Python 3.11+ (or chosen runtime), JSON files present in `data/`.
+- Node.js 20+ (repo uses Node stdlib only; no npm install required), JSON files present in `data/`.
 - No database, network access, or LLM keys required.
 - `actions_log.jsonl` writable at project root (gitignored).
 
@@ -15,24 +15,25 @@ This file is the repeatable operating manual: how to build, run, verify, change,
 The submission README must document the exact command. Reference:
 
 ```bash
-pip install -r requirements.txt
-python -m app.server --port 8000
+npm start
+# or: node src/server.js
 ```
 
-(If using FastAPI: `uvicorn app.main:app --host 127.0.0.1 --port 8000`; either way, one command after dependency install; if standard library only, literally one command without install.)
+Port override via `PORT` env (default 8000).
 
 Runtime behavior on startup:
 
 1. Read `data/meta.json` → `now`/timezone.
 2. Load and normalize all datasets; assert files exist and parse.
 3. Do not truncate `actions_log.jsonl` on normal startup; leave it appendable. `POST /reset` is the explicit operation that truncates/creates an empty log (ADR-012/015). For deterministic fresh testing, test harness calls `/reset`.
-4. Start HTTP listener on port from `--port`/`PORT` env.
+4. Start HTTP listener on `PORT`.
 
 ### 1.3 Smoke test
 
 ```bash
-curl -s http://localhost:8000/tools | python -m json.tool
-curl -s -X POST http://localhost:8000/reset -H 'content-type: application/json' -d '{}'
+curl -s http://localhost:8000/health
+curl -s http://localhost:8000/tools
+curl -s -X POST http://localhost:8000/reset
 curl -s -X POST http://localhost:8000/tools/list_students \
   -H 'content-type: application/json' \
   -d '{"caller_id":"P001","role":"parent","args":{}}'
@@ -154,7 +155,7 @@ Counts reset on `POST /reset`. Month key = year-month of `now` in Asia/Kolkata (
 1. Reproduce with sequence test after `/reset`.
 2. Verify policy order and state counters; ensure mutation did not occur before all checks.
 3. Add regression test asserting no `ok:true`, no state change via `list_sessions`, no new action log line.
-4. Fix `policies.py`; run stateful tests.
+4. Fix `src/policy.js`/tool handler; run stateful tests.
 
 ### 8.3 Dataset parse failure at startup
 
@@ -176,7 +177,7 @@ Counts reset on `POST /reset`. Month key = year-month of `now` in Asia/Kolkata (
 3. Run test layers in order: contract/sample calls → normalization → authz/privacy → read tools → action policies → state/reset → `GET /tools` design lint.
 4. Deep-scan every response JSON recursively for forbidden keys/values (`internal_note`, `phone`, `email`, S010 injection phrase, S012 note text, F020/F021 answers for non-coach).
 5. Run the full audit-derived scenario list in `07-test-plan.md`.
-6. Capture test command in README (`pytest -q` or equivalent).
+6. Capture test command in README (`npm test`).
 
 ## 10. Submission procedure
 

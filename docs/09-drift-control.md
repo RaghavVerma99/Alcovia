@@ -22,28 +22,28 @@ Rule: if code and docs disagree, stop and decide which matches the brief/data, t
 
 | Invariant | ID | Enforced in | Test proof |
 |---|---|---|---|
-| Caller identity resolved by role namespace | R-PRIV-01 | `authz.resolve_caller` | T-PRIV-02/03 |
-| Student access checked before data read | R-PRIV-01 | `authz.require_student_access` called by all student tools | T-PRIV-01/04..06 |
-| Allowlisted output only | R-PRIV-02/03 | `projections.py` | T-LEAK-01..06 |
+| Caller identity resolved by role namespace | R-PRIV-01 | `src/authz.js resolveCaller` | T-PRIV-02/03 |
+| Student access checked before data read | R-PRIV-01 | `src/authz.js requireStudentAccess` called by student tools | T-PRIV-01/04..06 |
+| Allowlisted output only | R-PRIV-02/03 | `src/projections.js` | T-LEAK-01..06 |
 | `internal_note` never leaves store | R-PRIV-03/05 | store private field + projector omission + no logging | T-LEAK-03, T-PRIV-09 |
-| Internal FAQ coach-only | R-PRIV-04 | `search.py` audience filter | T-FAQ-05..08 |
-| Fixed clock from meta | R-TRUTH-01 | `clock.py`; scan codebase for `datetime.now`/`time.time` | T-NORM-08 |
-| Date/TZ normalization | R-TRUTH-02/03 | `loader.py` | T-NORM-01..03, T-SESSION-05/06, T-PROG-02..05 |
-| Session dedupe | R-TRUTH-03 | `loader.py` dedupe by session_id | T-SESSION-07 |
-| Latest FAQ wins | R-TRUTH-05 | `search.py`/loader supersede grouping | T-FAQ-02..04, T-NORM-07 |
-| No fabricated roadmap | R-TRUTH-04 | `get_roadmap` not_found | T-ROAD-03 |
-| Reschedule policy central | R-ACT-04 | `policies.py` (all checks one function) | T-RESCHED-01..22 |
-| Atomic mutate + log on success only | R-ACT-02/03 | `store.py` lock + `actions_log` | T-RESET-01..05, T-ACT-01/02 |
-| Reset restores pristine + clears log/counters | R-ACT-05 | `store.reset` | T-RESET-01..05 |
+| Internal FAQ coach-only | R-PRIV-04 | `src/search.js` audience filter | T-FAQ-05..08 |
+| Fixed clock from meta | R-TRUTH-01 | `src/clock.js`; no system clock in src | T-NORM-08 |
+| Date/TZ normalization | R-TRUTH-02/03 | `src/loader.js` | T-NORM-01..03, T-SESSION-05/06, T-PROG-02..05 |
+| Session dedupe | R-TRUTH-03 | `src/loader.js` dedupe by session_id | T-SESSION-07 |
+| Latest FAQ wins | R-TRUTH-05 | `src/loader.js`/`src/search.js` supersede grouping | T-FAQ-02..04, T-NORM-07 |
+| No fabricated roadmap | R-TRUTH-04 | `src/tools/get_roadmap.js` not_found | T-ROAD-03 |
+| Reschedule policy central | R-ACT-04 | `src/policy.js` (all checks one function) | T-RESCHED-01..22 |
+| Atomic mutate + log on success only | R-ACT-02/03 | `src/store.js` lock + action log | T-RESET-01..05, T-ACT-01/02 |
+| Reset restores pristine + clears log/counters | R-ACT-05 | `src/store.js resetAll` | T-RESET-01..05 |
 | Unique deterministic IDs reset | R-TOOL-07/08 | counter in store | T-ESC-02, T-FB-01, T-RESET-03 |
-| Tool descriptions usable by model | R-QUAL-03 | `registry.py` single source + description checklist | T-DISC-01..11 |
-| Deterministic error precedence & input validation | R-API-08 | API dispatcher/validation before tool execution | T-API-11..20 |
-| Identity normalization/non-string rejection | R-API-08 | `authz.resolve_caller` + envelope validator | T-API-11..16, T-NORM-12 |
+| Tool descriptions usable by model | R-QUAL-03 | `src/registry.js` single source + description checklist | T-DISC-01..11 |
+| Deterministic error precedence & input validation | R-API-08 | dispatcher/validation before tool execution | T-API-11..20 |
+| Identity normalization/non-string rejection | R-API-08 | `src/authz.js` + envelope validator | T-API-11..16, T-NORM-12 |
 | Privacy-safe errors/no student oracle | R-PRIV-06 | Generic error helpers; authz-before-existence for student tools | T-PRIV-10..19 |
-| Action log redaction/escaping/rollback | R-PRIV-07, R-ACT-02 | `store.py` action transaction + log allowlist | T-ACT-05/06, T-LEAK-05/07/08, T-RESCHED-30 |
+| Action log redaction/escaping/rollback | R-PRIV-07, R-ACT-02 | `src/store.js` action transaction + log allowlist | T-ACT-05/06, T-LEAK-05/07/08, T-RESCHED-30 |
 | Empty list success vs not_found/forbidden | R-TRUTH-06 | Tool handlers + contract rules | T-STUD-10/15, T-PROG-08, T-FAQ-10, T-ROAD-03 |
 | Strict API dates vs lenient source normalization | R-TRUTH-02 | validation layer + loader | T-NORM-11..13, T-PROG-14, T-RESCHED-29 |
-| Reschedule notice/cap/repeat semantics central | R-ACT-04 | `policies.py` single implementation | T-RESCHED-23..28 |
+| Reschedule notice/cap/repeat semantics central | R-ACT-04 | `src/policy.js` single implementation | T-RESCHED-23..28 |
 
 ## 3. Change-impact matrix — what to update when changing X
 
@@ -82,22 +82,22 @@ Rule: if code and docs disagree, stop and decide which matches the brief/data, t
 
 ```bash
 # System clock usage (must be empty outside tests/docs)
-rg -n "datetime\.now|datetime\.utcnow|time\.time|date\.today" app/
+rg -n "Date\\.now|new Date\\(\\)|datetime\\.now|time\\.time" src/
 
 # Policy constants outside central policy/doc (inspect hits)
-rg -n "24 hours|24h|2 per month|12 hours|12h|3 per month|Dec 30|January 3" app/ tests/
+rg -n "24 hours|24h|2 per month|12 hours|12h|3 per month|Dec 30|January 3" src/ tests/
 
-# Sensitive field names in projections/routes
-rg -n "internal_note|phone|email|logged_by|parent_ids|mentor_id" app/
+# Sensitive field names in projections/routes (inspect hits)
+rg -n "internal_note|phone|email|logged_by|parent_ids|mentor_id" src/
 
-# Raw record construction near responses
-rg -n "dict\(record|\*\*record|jsonify\(record" app/
+# Raw record spread/return risks (inspect hits)
+rg -n "\.\.\.(record|session|student|entry|faq|raw)" src/
 
 # Action log/direct request logging risks (inspect hits)
-rg -n "internal_note|summary_for_family|phone|email|mentor_id|logged_by" app/ | rg -v "projections|loader|store"
+rg -n "internal_note|summary_for_family|phone|email|mentor_id|logged_by" src/ | rg -v "projections.js|loader.js|store.js"
 
 # Error precedence and code strings (inspect every tool for ad-hoc codes/messages)
-rg -n "forbidden|not_found|invalid_request|needs_clarification" app/
+rg -n "forbidden|not_found|invalid_request|needs_clarification" src/
 ```
 
 Trips are prompts for review, not automatically failures if hit is in loader/internal store/tests.

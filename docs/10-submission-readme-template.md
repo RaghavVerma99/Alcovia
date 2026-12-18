@@ -10,9 +10,8 @@ HTTP service implementing the eight assistant tools for Alcovia's SDE Intern tak
 ## Run
 
 ```bash
-# install deps if any
-# e.g. pip install -r requirements.txt
-python -m app.server --port 8000   # or: uvicorn app.main:app --port 8000
+npm start
+# or: node src/server.js   (PORT defaults to 8000)
 ```
 
 - `GET /tools` — tool discovery (name, description, JSON Schema for `args`)
@@ -23,7 +22,7 @@ python -m app.server --port 8000   # or: uvicorn app.main:app --port 8000
 ## Tests
 
 ```bash
-pytest -q   # (or documented test command)
+npm test
 ```
 
 Tests run against a fixed `meta.now`, reset before each case, and cover sample calls, privacy, data anomalies, action policies, state visibility, and reset.

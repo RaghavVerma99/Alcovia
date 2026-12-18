@@ -215,31 +215,30 @@ Source records all parse under the documented rules. Malformed API arguments alw
 
 ### 4.1 Caller resolution
 
-```python
-def resolve_caller(role: str, caller_id: str) -> Caller:
-    # Envelope validation already ensured both are strings.
-    role = role.strip().lower()
-    cid = caller_id.strip().upper()
-    if not role or not cid:
-        raise Forbidden("Caller identity is not valid.")
-    if role == "teen":
-        student = students_by_id.get(cid)
-        if not student or not cid.startswith("ST"):
-            raise Forbidden("Caller identity is not valid.")
-        authorized = {student.student_id}
-    elif role == "parent":
-        parent = parents_by_id.get(cid)
-        if not parent:
-            raise Forbidden("Caller identity is not valid.")
-        authorized = set(parent.student_ids)
-    elif role == "coach":
-        coach = coaches_by_id.get(cid)
-        if not coach:
-            raise Forbidden("Caller identity is not valid.")
-        authorized = set(coach.student_ids)
-    else:
-        raise Forbidden("Caller identity is not valid.")
-    return Caller(caller_id=cid, role=role, authorized_students=authorized)
+```js
+function resolveCaller({ role, callerId }, store) {
+  // Envelope validation already ensured both are strings.
+  const normalizedRole = role.trim().toLowerCase();
+  const normalizedCallerId = callerId.trim().toUpperCase();
+  if (!normalizedRole || !normalizedCallerId) throw forbidden('Caller identity is not valid.');
+
+  if (normalizedRole === 'teen') {
+    const student = store.studentsById.get(normalizedCallerId);
+    if (!student) throw forbidden('Caller identity is not valid.');
+    return { callerId: normalizedCallerId, role: 'teen', authorizedStudentIds: new Set([student.student_id]) };
+  }
+  if (normalizedRole === 'parent') {
+    const parent = store.parentsById.get(normalizedCallerId);
+    if (!parent) throw forbidden('Caller identity is not valid.');
+    return { callerId: normalizedCallerId, role: 'parent', authorizedStudentIds: new Set(parent.student_ids) };
+  }
+  if (normalizedRole === 'coach') {
+    const coach = store.coachesById.get(normalizedCallerId);
+    if (!coach) throw forbidden('Caller identity is not valid.');
+    return { callerId: normalizedCallerId, role: 'coach', authorizedStudentIds: new Set(coach.student_ids) };
+  }
+  throw forbidden('Caller identity is not valid.');
+}
 ```
 
 Note: role mismatch (e.g., `P001` with role `teen`, `ST001` with role `parent`) fails namespace lookup → `forbidden`. Non-string/missing fields are caught earlier as `invalid_request`. Normalization accepts casing/whitespace; unknown role strings still fail `forbidden`. Never include `caller_id` or data values in the error message.

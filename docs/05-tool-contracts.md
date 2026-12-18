@@ -509,7 +509,7 @@ Requirements:
 - Each description follows the description standard in `11-edge-case-exception-matrix.md` §1.2: purpose, when to use/not use, scope/privacy, args semantics, and every applicable error code meaning.
 - `parameters` is a JSON Schema object with `type: "object"`, `properties`, `required` where applicable, `additionalProperties: false`; descriptions include date/datetime formats and enum values.
 - Must not leak implementation internals, PII, internal FAQ text, or internal note content.
-- Descriptions maintained alongside schemas in `registry.py`; contract tests check names/schemas/error-keyword coverage and that each description avoids forbidden field names.
+- Descriptions maintained alongside schemas in `src/registry.js`; contract tests check names/schemas/error-keyword coverage and that each description avoids forbidden field names.
 - Example shape for every tool: `list_students` description mentions forbidden + invalid_request + empty-list success; `get_roadmap` mentions not_found for missing roadmap; `list_sessions` explains time-based filter and status preserved; `search_faqs` explains internal FAQ audience and needs_clarification; `reschedule_session` states every policy rule, all four error codes, and that no external message is sent.
 
 ### Tool discovery edge cases
